@@ -53,7 +53,7 @@ class SupabaseAuthGateway extends AuthGateway
   bool _loggingOut = false;
   static const callback = appFlavor == 'd4test'
       ? 'com.ganaderov.mobile.d4test://auth/callback'
-      : 'com.ganaderov.mobile://auth/callback';
+      : 'com.ganaderov.mobile.estable://auth/callback';
   late final StreamSubscription<AuthState> _subscription;
   bool _recovering = false;
   String? _notice;

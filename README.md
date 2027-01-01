@@ -11,11 +11,23 @@
 <a href="https://supabase.com"><img src="https://img.shields.io/badge/Supabase-Backend-3ECF8E" alt="Supabase"></a>
 </p>
 
-<p align="center"><a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/latest"><strong>Descargar versión estable</strong></a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0-demo">Probar la demo 1.1.0</a> · <a href="https://github.com/SkContreras/Ganaderov">Ganaderov Web</a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/issues">Reportar un problema</a></p>
+<p align="center"><a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/download/v1.1.0/app-production-release.apk"><strong>Descargar APK estable 1.1.0</strong></a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0-demo">Probar la demo 1.1.0</a> · <a href="https://github.com/SkContreras/Ganaderov">Ganaderov Web</a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/issues">Reportar un problema</a></p>
 
 ## Acerca del proyecto
 
 Ganaderov reúne la información del ganado, sus actividades y el trabajo cotidiano del rancho en una aplicación móvil. Su objetivo es facilitar la captura en campo, mantener trazabilidad y reconciliar los cambios con el backend compartido con Ganaderov Web.
+
+## Instalar Ganaderov Estable 1.1.0
+
+**Android 7.0 o posterior** · [Descargar APK](https://github.com/SkContreras/Ganaderov-Mobile/releases/download/v1.1.0/app-production-release.apk) · [SHA-256](https://github.com/SkContreras/Ganaderov-Mobile/releases/download/v1.1.0/app-production-release.apk.sha256) · [Notas de la versión](https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0)
+
+1. Si usas Ganaderov 1.0.0, conéctate y termina de sincronizar los cambios pendientes antes de cambiar de app. Conserva la instalación y sus datos hasta verificar el inventario en la web.
+2. Descarga los dos archivos del repositorio oficial. En la carpeta de descarga puedes verificar el APK con `sha256sum -c app-production-release.apk.sha256` o comparar el resultado de `Get-FileHash .\app-production-release.apk -Algorithm SHA256` en PowerShell.
+3. Instala el APK. Android puede pedir permiso para instalar desde esa fuente. Abre **Ganaderov Estable**, inicia sesión con tu cuenta de la web y confirma el rancho y el inventario antes de capturar nuevos datos.
+
+Esta versión tiene una nueva firma y un identificador propio, `com.ganaderov.mobile.estable`. Puede convivir con la 1.0.0 y con Ganaderov Demo. Solo los cambios ya sincronizados con el servidor se recuperan al entrar. Las sesiones, borradores y operaciones pendientes de otras instalaciones permanecen en ellas.
+
+Consulta la [guía de verificación](docs/paridad-web.md) para conocer la cobertura de la versión y las pruebas pendientes en campo.
 
 ## Probar sin cuenta
 
@@ -57,15 +69,6 @@ Las siguientes imágenes son **ilustraciones originales de la interfaz**, no cap
 | ![Escena de inicio](assets/images/ranch-login-day.webp) | ![Inventario](assets/images/ranch-inventory-empty.webp) | ![Jornadas](assets/images/ranch-journeys.webp) |
 | **Resumen** | **Análisis** | **Ajustes** |
 | ![Resumen](assets/images/ranch-overview.webp) | ![Análisis](assets/images/ranch-analysis.webp) | ![Ajustes](assets/images/ranch-settings.webp) |
-
-## Instalar la versión estable
-
-1. Abre [GitHub Releases](https://github.com/SkContreras/Ganaderov-Mobile/releases/latest).
-2. Descarga el APK de producción y su archivo SHA-256.
-3. Verifica la descarga con `sha256sum -c app-production-release.apk.sha256` desde la carpeta de descarga.
-4. Instala únicamente el archivo obtenido del repositorio oficial. Android puede pedir autorización para instalar desde esa fuente.
-
-El APK publicado y el código de `main` pueden corresponder a revisiones distintas. Consulta las notas de cada release; las funciones nuevas de la rama principal, incluida la opción de compartir fotos, no están garantizadas en una APK anterior. La disponibilidad de la sincronización avanzada depende de los parámetros de compilación y de las migraciones del backend. Consulta [preparación para producción](docs/release-readiness.md).
 
 ## Compartir una fotografía
 
@@ -134,7 +137,7 @@ flutter test
 ./tool/flutter_with_env.sh build apk --release --flavor production
 ```
 
-El archivo se genera en `build/app/outputs/flutter-apk/app-production-release.apk`. Configura `android/key.properties` con un keystore autorizado antes de distribuirlo. Sin él, la compilación release queda sin firmar. Conserva la misma clave para actualizar instalaciones existentes. No compartas contraseñas ni keystores.
+El archivo se genera en `build/app/outputs/flutter-apk/app-production-release.apk`. Configura `android/key.properties` con un keystore autorizado antes de distribuirlo. Sin él, la compilación release queda sin firmar. Conserva la misma clave para las futuras actualizaciones de Ganaderov Estable. Consulta la [verificación del APK y del certificado](docs/development.md#firma-de-android-para-producción).
 
 Las opciones `SYNC_UNIVERSAL_V1`, `SYNC_INCREMENTAL_V1`, `SYNC_BACKGROUND_V1`, `SYNC_JOURNEY_RPC_V1` y `SYNC_EVENT_RPC_V1` se fijan al compilar. Los valores predeterminados siguen la configuración RPC de la URL conocida de Ganaderov Web. En los demás proyectos están desactivados hasta habilitarlos expresamente. Verifica primero las migraciones, las políticas del servidor y los permisos. La variante `d4test` usa un backend desechable y se mantiene separada de la demo local.
 

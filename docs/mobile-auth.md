@@ -1,18 +1,19 @@
 # Autenticación móvil (Android)
 
-En Supabase Auth > URL Configuration > Redirect URLs, añadir exactamente:
+En **Supabase Auth → URL Configuration → Redirect URLs** se conservan los destinos web y los dos retornos de Android.
 
-`com.ganaderov.mobile://auth/callback`
+| Instalación | Retorno |
+| --- | --- |
+| Ganaderov Estable desde 1.1.0 | `com.ganaderov.mobile.estable://auth/callback` |
+| Ganaderov 1.0.0 | `com.ganaderov.mobile://auth/callback` |
 
-Conservar las URLs de la web y los proveedores existentes. No cambiar Site URL ni las credenciales de Google/Facebook. OAuth abre el navegador externo y vuelve por enlace profundo; la interfaz Flutter no usa WebView. El SDK v2 conserva la sesión. La clave publishable se pasa por dart-define; nunca usar service_role. La protección de rutas no sustituye RLS.
+El manifiesto usa el identificador de la variante como esquema. El cliente pasa el mismo destino al proveedor de acceso, al registro y a los enlaces de correo y recuperación. Cada retorno abre su propia aplicación. Mantén la dirección **Site URL** de la web y los proveedores existentes.
 
-Pruebas manuales en emulador: cuenta existente, contraseña incorrecta, registro y confirmación, Google, Facebook, recuperación y nueva contraseña, reinicio de app, cierre de sesión, pérdida de internet. Confirmar que las plantillas de correo respetan la URL de confirmación y que el navegador vuelve a la app. PKCE puede requerir abrir el enlace en el mismo dispositivo. No se han modificado las plantillas ni el backend.
+OAuth abre el navegador externo. La sesión de cada instalación se conserva de manera independiente. Usa únicamente la clave publicable del cliente y protege los datos con políticas RLS. La demo local funciona sin sesión de Supabase.
 
-La variante predeterminada `production` conserva ese callback y produce
-`build/app/outputs/flutter-apk/app-production-debug.apk` en modo debug. Ejecutar
-`flutter analyze` y `flutter test` antes de integrar. La ilustración es una
-adaptación ligera mediante CustomPainter, no una copia exacta ni una animación
-completa de la web.
+Para validar el recorrido completo en un proyecto de prueba, comprueba el registro, la confirmación de correo, el acceso con contraseña y proveedores, la recuperación, el reinicio de la aplicación, la salida y la pérdida de conexión. Verifica que las plantillas respeten el destino y que el navegador vuelva a la instalación correcta. Abre los enlaces en el mismo dispositivo que inició el flujo PKCE.
+
+La variante `production` genera `build/app/outputs/flutter-apk/app-production-debug.apk` en depuración. Usa un emulador aislado para ese APK, ya que comparte identificador con la versión estable y utiliza otra firma.
 
 La variante separada `d4test` usa
 `com.ganaderov.mobile.d4test://auth/callback` y produce

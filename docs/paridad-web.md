@@ -1,6 +1,6 @@
 # Ganaderov Android 1.1.0 · Guía de prueba
 
-La referencia es [Ganaderov Web, revisión be08177](https://github.com/SkContreras/Ganaderov/tree/be0817716cc63ed1c3750434f80b17f0ecad21fe). La base móvil es [e6ceae6](https://github.com/SkContreras/Ganaderov-Mobile/tree/e6ceae6297eebc471fd6f6dbed80c46ae7bed9ef). La comparación usa el modo de sincronización universal de la web. Las acciones de mantenimiento del modo antiguo, como eliminar definitivamente una ficha, quedan fuera de ese protocolo.
+La referencia es [Ganaderov Web, revisión be08177](https://github.com/SkContreras/Ganaderov/tree/be0817716cc63ed1c3750434f80b17f0ecad21fe). La versión móvil conectada es [1.1.0](https://github.com/SkContreras/Ganaderov-Mobile/tree/v1.1.0). La comparación usa el modo de sincronización universal de la web. Las acciones de mantenimiento del modo antiguo, como eliminar definitivamente una ficha, quedan fuera de ese protocolo.
 
 ## Qué instalar
 
@@ -8,9 +8,9 @@ En [GitHub Releases](https://github.com/SkContreras/Ganaderov-Mobile/releases/ta
 
 **Ganaderov Demo** aparece como aplicación independiente. Se identifica con `com.ganaderov.mobile.demo`, abre un propietario ficticio de El Encino y guarda el ejemplo en el dispositivo. La versión de prueba compilada en modo release usa una firma de desarrollo. Su manifiesto carece del permiso de Internet. No hace falta iniciar sesión, configurar Supabase ni desactivar la señal del teléfono.
 
-**Ganaderov** con el identificador `com.ganaderov.mobile` es el cliente conectado. Requiere una URL y una clave publicable de Supabase, además del servidor compatible y las autorizaciones de cada usuario. La firma de distribución requiere el keystore del proyecto. El APK Demo sirve para practicar los flujos del rancho sin abrir una sesión real.
+[**Ganaderov Estable**](https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0) se conecta a Ganaderov Web con la cuenta y los permisos de cada usuario. Usa el paquete `com.ganaderov.mobile.estable` y una nueva firma. Conserva la instalación anterior `com.ganaderov.mobile` hasta sincronizar sus pendientes y verificar los datos en la nueva. Los cambios locales de la demo se quedan en la demo.
 
-## Recorrido corto
+## Recorrido corto en la demo
 
 1. Comprueba que el inventario nuevo contiene ocho animales activos y uno archivado. Usa **Ganado** para buscar Canela o su arete R-101.
 2. Pulsa el icono de descarga junto a **Registrar animal**. Espera la confirmación de inventario y jornadas antes de salir al campo. Abre también las fotos originales que vayas a necesitar. La preparación verifica las revisiones y no descarga de forma masiva todas las imágenes.
@@ -62,8 +62,8 @@ flutter test --no-pub -r expanded tool/web_contract/performance_test.dart
 
 El puente local comprueba las huellas del esquema y las 12 migraciones del manifiesto web, normalizando CRLF a LF. Ejecuta el SQL en PostgreSQL local con PGlite. La identidad y el almacenamiento de objetos se simulan. Ajv comprueba el esquema JSON del contrato en lugar de la extensión pg_jsonschema que falta en PGlite. Se comprueban las 20 acciones de sincronización, los permisos de propietario y trabajador, las copias de ida y vuelta, la pérdida de una respuesta, el rechazo de una revisión obsoleta y la conciliación de un conflicto. La tercera prueba enlaza los módulos JavaScript de la web, con IndexedDB emulado, y el repositorio Flutter con SQLite. El ensayo de rendimiento usa 1 000 animales sintéticos y verifica que se evita una segunda consulta completa de revisiones.
 
-### Antes de publicar el cliente conectado
+### Validación pendiente en campo
 
-Validar en un rancho aislado la sesión de dos cuentas, el retorno de los proveedores, permisos reales de Storage y RLS, pérdida y recuperación de cobertura, restricciones de batería, WorkManager y cambios simultáneos desde navegador y teléfono. Probar cámara, escáner, selector de documentos, actualización desde un APK firmado anterior y dispositivos físicos de destino. La publicación de la demo conserva el servidor y la versión estable del cliente conectado.
+Validar en un rancho aislado la sesión de dos cuentas, el retorno de los proveedores, permisos reales de Storage y RLS, pérdida y recuperación de cobertura, restricciones de batería, WorkManager y cambios simultáneos desde navegador y teléfono. Probar cámara, escáner, selector de documentos, restricciones de los dispositivos físicos de destino y, en la siguiente entrega, actualización sobre la 1.1.0 con la misma firma.
 
 La compilación actual informa que `workmanager_android` todavía usa Kotlin Gradle Plugin. Revisar la compatibilidad antes de futuras actualizaciones de Flutter. La comprobación de alineación ZIP por sí sola no sustituye una prueba de ejecución en un teléfono con páginas de 16 KB.

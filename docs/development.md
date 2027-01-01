@@ -74,19 +74,26 @@ deben protegerse con políticas RLS en Supabase.
 
 ## Firma de Android para producción
 
-Los builds `release` no usan la firma de depuración. Para firmarlos, crea un
-keystore y configura `android/key.properties` (este archivo está excluido de
-Git) con estos campos:
+Desde la versión 1.1.0 usa el paquete `com.ganaderov.mobile.estable` y la clave de distribución de **Ganaderov Estable**. El certificado público tiene la huella SHA-256 `893ace276220057ba147ffa3d936f5ac117e020317faf6d9b73453c51b1cee26`. Cada actualización debe conservar el paquete y el certificado e incrementar el número de compilación.
+
+Para firmar con Gradle configura `android/key.properties`, excluido de Git, con el almacén de claves de distribución existente.
 
 ```properties
 storePassword=...
 keyPassword=...
 keyAlias=...
-storeFile=../upload-keystore.jks
+storeFile=/ruta/privada/almacen.p12
 ```
 
-Guarda el keystore y sus contraseñas de forma segura. Sin `key.properties`, el
-build `release` queda sin firmar y no está listo para publicar.
+Sin ese archivo, la compilación de producción queda sin firmar. También puedes firmar el APK fuera del repositorio con `apksigner`. Mantén un respaldo privado del almacén y guarda el código por separado. Nunca publiques esos archivos.
+
+Con Python 3.11 o posterior y Android SDK Build Tools 36.0.0 en `ANDROID_HOME`, comprueba el APK firmado y el archivo `.sha256` de la misma carpeta desde la revisión de la entrega.
+
+```sh
+python tool/verify_production_apk.py /ruta/app-production-release.apk
+```
+
+El verificador revisa el número de versión frente a `pubspec.yaml`, el certificado, el paquete, el permiso de Internet, el [retorno de autenticación](mobile-auth.md), la alineación y el resumen SHA-256. No necesita una clave privada.
 
 ## APK de pruebas D4
 
@@ -94,7 +101,7 @@ La variante `d4test` se instala como **Ganaderov Pruebas**, separada de la
 aplicación normal. El workflow `Android test APK` construye un APK debug después
 de validar un backend local desechable y comprueba paquete, callback y firma.
 La configuración productiva está expresamente excluida. Consulta
-[la guía de instalación y reproducción](docs/android-test-apk.md), incluida la
+[la guía de instalación y reproducción](android-test-apk.md), incluida la
 conexión por `adb reverse` y la comprobación de que un backend recreado corresponde
 al APK. La variante predeterminada sigue siendo `production`.
 

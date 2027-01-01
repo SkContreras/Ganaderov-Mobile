@@ -1,8 +1,17 @@
 # Registro de cambios
 
+## [1.1.0](https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0) · Ganaderov Estable para Android
+
+- Cliente conectado a Ganaderov Web. Incluye altas, fotos, lectura de códigos, jornadas, análisis, copias JSON y trabajo sin conexión con sincronización al recuperar la señal.
+- Firma de distribución nueva e identificador independiente `com.ganaderov.mobile.estable`. La 1.0.0, la demo y la versión estable pueden coexistir.
+- Retorno de autenticación propio para los enlaces de correo y los proveedores externos. Se mantiene el retorno de la versión anterior.
+- APK con archivo SHA-256 y [verificación de identidad y firma](docs/development.md#firma-de-android-para-producción).
+
+**Si usas la 1.0.0**, sincroniza los pendientes y conserva la app anterior hasta comprobar el inventario con tu cuenta en la nueva instalación. Los datos guardados solo en el teléfono permanecen en su aplicación original.
+
 ## [1.1.0-demo](https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0-demo) · Versión preliminar de Android
 
-El APK de prueba usa datos ficticios. La versión estable del cliente conectado sigue siendo la 1.0.0.
+El APK de prueba usa datos ficticios y se conserva como descarga independiente.
 
 - Variante Android independiente con datos ficticios, almacenamiento local y conmutación de señal simulada.
 - Altas con registros iniciales y fotos, catálogos editables desde la ficha, lector de códigos con cámara y desde fotos, borradores, búsquedas y plantillas de captura.

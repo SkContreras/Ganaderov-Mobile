@@ -33,6 +33,14 @@ migrate_working_dir/
 /build/
 /coverage/
 /.test-apk/
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.dpapi
+*.apk
+*.apk.idsig
+/client.json
 /test-apk.local.json
 /backend-source/
 .env

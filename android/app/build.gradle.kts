@@ -57,6 +57,8 @@ android {
     productFlavors {
         create("production") {
             dimension = "environment"
+            // Independent signing lineage since 1.1.0. Keep demo and d4test IDs stable.
+            applicationId = "com.ganaderov.mobile.estable"
             if (keystorePropertiesFile.exists()) {
                 signingConfig = signingConfigs.getByName("release")
             }
