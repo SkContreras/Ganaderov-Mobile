@@ -4,6 +4,8 @@ La referencia es [Ganaderov Web, revisión be08177](https://github.com/SkContrer
 
 ## Qué instalar
 
+En [GitHub Releases](https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0-demo) están el APK de prueba, su suma SHA-256 y el paquete con la guía, el QR de Canela y la copia de Niebla.
+
 **Ganaderov Demo** aparece como aplicación independiente. Se identifica con `com.ganaderov.mobile.demo`, abre un propietario ficticio de El Encino y guarda el ejemplo en el dispositivo. La versión de prueba compilada en modo release usa una firma de desarrollo. Su manifiesto carece del permiso de Internet. No hace falta iniciar sesión, configurar Supabase ni desactivar la señal del teléfono.
 
 **Ganaderov** con el identificador `com.ganaderov.mobile` es el cliente conectado. Requiere una URL y una clave publicable de Supabase, además del servidor compatible y las autorizaciones de cada usuario. La firma de distribución requiere el keystore del proyecto. El APK Demo sirve para practicar los flujos del rancho sin abrir una sesión real.
@@ -62,6 +64,6 @@ El puente local comprueba las huellas del esquema y las 12 migraciones del manif
 
 ### Antes de publicar el cliente conectado
 
-Validar en un rancho aislado la sesión de dos cuentas, el retorno de los proveedores, permisos reales de Storage y RLS, pérdida y recuperación de cobertura, restricciones de batería, WorkManager y cambios simultáneos desde navegador y teléfono. Probar cámara, escáner, selector de documentos, actualización desde un APK firmado anterior y dispositivos físicos de destino. Esta entrega no modifica el servidor ni publica ninguna versión.
+Validar en un rancho aislado la sesión de dos cuentas, el retorno de los proveedores, permisos reales de Storage y RLS, pérdida y recuperación de cobertura, restricciones de batería, WorkManager y cambios simultáneos desde navegador y teléfono. Probar cámara, escáner, selector de documentos, actualización desde un APK firmado anterior y dispositivos físicos de destino. La publicación de la demo conserva el servidor y la versión estable del cliente conectado.
 
 La compilación actual informa que `workmanager_android` todavía usa Kotlin Gradle Plugin. Revisar la compatibilidad antes de futuras actualizaciones de Flutter. La comprobación de alineación ZIP por sí sola no sustituye una prueba de ejecución en un teléfono con páginas de 16 KB.

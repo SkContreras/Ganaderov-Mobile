@@ -11,7 +11,7 @@
 <a href="https://supabase.com"><img src="https://img.shields.io/badge/Supabase-Backend-3ECF8E" alt="Supabase"></a>
 </p>
 
-<p align="center"><a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/latest"><strong>Descargar APK publicada</strong></a> · <a href="https://github.com/SkContreras/Ganaderov">Ganaderov Web</a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/issues">Reportar un problema</a></p>
+<p align="center"><a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/latest"><strong>Descargar versión estable</strong></a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0-demo">Probar la demo 1.1.0</a> · <a href="https://github.com/SkContreras/Ganaderov">Ganaderov Web</a> · <a href="https://github.com/SkContreras/Ganaderov-Mobile/issues">Reportar un problema</a></p>
 
 ## Acerca del proyecto
 
@@ -19,9 +19,15 @@ Ganaderov reúne la información del ganado, sus actividades y el trabajo cotidi
 
 ## Probar sin cuenta
 
+**Android 7.0 o posterior** · [Descargar el APK de prueba](https://github.com/SkContreras/Ganaderov-Mobile/releases/download/v1.1.0-demo/Ganaderov-1.1.0-Demo.apk) · [SHA-256](https://github.com/SkContreras/Ganaderov-Mobile/releases/download/v1.1.0-demo/Ganaderov-1.1.0-Demo.apk.sha256) · [Paquete con APK, guía, QR y copia web](https://github.com/SkContreras/Ganaderov-Mobile/releases/download/v1.1.0-demo/Ganaderov-1.1.0-Prueba.zip)
+
+Para hacer el recorrido completo, extrae el ZIP y abre `Prueba-Android.html`. La [versión preliminar](https://github.com/SkContreras/Ganaderov-Mobile/releases/tag/v1.1.0-demo) usa una firma de desarrollo. Puede instalarse junto a la aplicación habitual. Utiliza únicamente datos ficticios.
+
 La variante **Ganaderov Demo** abre El Encino con datos ficticios y un almacén independiente. El APK de prueba se identifica como `com.ganaderov.mobile.demo` y su manifiesto de distribución excluye el permiso de Internet. La nube en la barra superior alterna entre trabajo sin señal y reconciliación local. Al volver a iniciar el proceso, la demo vuelve al estado conectado del simulador.
 
-En Windows, con Flutter, Java 21 y Android SDK disponibles, ejecuta desde la raíz del proyecto lo siguiente.
+### Compilar la demo en Windows
+
+Con Flutter, Java 21 y Android SDK disponibles, ejecuta este comando desde la raíz del proyecto.
 
 ```powershell
 .\tool\build_demo.ps1
@@ -52,7 +58,7 @@ Las siguientes imágenes son **ilustraciones originales de la interfaz**, no cap
 | **Resumen** | **Análisis** | **Ajustes** |
 | ![Resumen](assets/images/ranch-overview.webp) | ![Análisis](assets/images/ranch-analysis.webp) | ![Ajustes](assets/images/ranch-settings.webp) |
 
-## Instalación y estado de publicación
+## Instalar la versión estable
 
 1. Abre [GitHub Releases](https://github.com/SkContreras/Ganaderov-Mobile/releases/latest).
 2. Descarga el APK de producción y su archivo SHA-256.
