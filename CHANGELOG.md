@@ -4,7 +4,7 @@
 
 - Variante Android independiente con datos ficticios, almacenamiento local y conmutación de señal simulada.
 - Altas con registros iniciales y fotos, catálogos editables desde la ficha, lector de códigos con cámara y desde fotos, borradores, búsquedas y plantillas de captura.
-- Copias JSON compatibles con el lector web, revisión por registro y recuperación selectiva con control de versiones.
+- Copias JSON compatibles con el lector web, revisión por registro en español y recuperación selectiva con control de versiones.
 - Jornadas con filtros de asistencia y por lote. Se conserva la medición durante la espera de confirmación.
 - Simulaciones de crecimiento, precios por categoría, plazos, presupuesto de alimentación, análisis por grupo y gráfica de pesajes con proyección.
 - Enlace de acceso, confirmación, verificación de cambios de cuenta y métodos de acceso vinculados en la variante conectada.

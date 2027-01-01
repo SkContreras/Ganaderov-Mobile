@@ -15,7 +15,7 @@ La referencia es [Ganaderov Web, revisión be08177](https://github.com/SkContrer
 3. Toca la nube de la barra superior de la demo. Registra un animal de ejemplo con arete T-2027, nombre Estero, peso 279 kg, una vacuna y, si quieres, una foto ficticia. Comprueba que puedes encontrarlo sin señal.
 4. Abre la jornada de pesaje de Norte. Anota 267,5 kg para Canela y comprueba su estado pendiente. Al volver a tocar la nube, revisa la asistencia y el apartado **Sincronización** de **Ajustes**. El cierre de la jornada genera el registro del historial. La reanudación sigue la regla de permisos del servidor.
 5. En **Análisis**, elige un animal con pesajes, toca puntos de la curva y guarda un pronóstico a 30 días. Cambia precios y costos para comparar plazos. Los resultados reflejan los datos introducidos. Las cotizaciones y los valores habituales son locales.
-6. En **Ajustes → Copias de seguridad**, exporta el JSON y vuelve a abrirlo. Busca el arete. Una ficha idéntica debe mostrarse como coincidente. Abrir un archivo permite revisarlo antes de elegir y confirmar cambios.
+6. En **Ajustes → Copias de seguridad**, exporta el JSON y vuelve a abrirlo. Busca el arete. Una ficha idéntica debe mostrarse como coincidente. Abrir un archivo permite revisarlo antes de elegir y confirmar cambios. La vista muestra los datos en español y permite desplegar los detalles técnicos. Recupera primero las fichas y después sus registros asociados.
 7. Cierra y vuelve a abrir la app. La demo arranca con señal simulada y procesa la cola local. Para comenzar desde cero se pueden borrar los datos de **Ganaderov Demo** en Android. Esta acción elimina todas las pruebas guardadas en esa instalación.
 
 ## Funciones y comprobaciones

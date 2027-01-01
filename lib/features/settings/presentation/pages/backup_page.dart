@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../livestock/data/supabase_inventory_repository.dart';
 import '../../../livestock/domain/inventory.dart';
-import '../../../livestock/domain/animal_form_config.dart';
+import '../widgets/backup_preview.dart';
 import '../../domain/ranch_backup.dart';
 
 class BackupPage extends StatefulWidget {
@@ -96,41 +96,8 @@ class _BackupPageState extends State<BackupPage> {
     const pretty = JsonEncoder.withIndent('  ');
     final options = result.selectable;
     final chosen = options.keys.toSet();
-    final config = AnimalFormConfig(s.config);
+    final labels = BackupLabels(s);
     final requiresReason = result.steps.any((e) => e.action == 'event.update');
-    final labels = {
-      for (final f in animalFields) f.id: config.label(f),
-      'date': 'Fecha',
-      'weight': 'Peso en kg',
-      'product': 'Producto',
-      'notes': 'Observaciones',
-    };
-    const actions = {
-      'animal.create': 'Registrar animal',
-      'animal.update': 'Actualizar ficha',
-      'animal.archive': 'Archivar ficha',
-      'animal.restore': 'Reactivar ficha',
-      'animal.target.update': 'Cambiar meta de peso',
-      'event.create': 'Añadir registro',
-      'event.update': 'Corregir registro',
-      'forecast.create': 'Crear pronóstico',
-      'photo.create': 'Recuperar original',
-      'photo.primary': 'Elegir foto principal',
-      'photo.crop': 'Restaurar encuadre',
-      'journey.create': 'Crear jornada',
-      'journey.add_animals': 'Agregar animales',
-      'journey.attend': 'Recuperar asistencia',
-      'journey.finish': 'Cerrar jornada',
-      'journey.resume': 'Reanudar jornada',
-      'config.update': 'Recuperar configuración del rancho',
-    };
-    String display(dynamic value) => switch (value) {
-      null || '' => 'Sin dato',
-      true => 'Sí',
-      false => 'No',
-      Map() || List() => pretty.convert(value),
-      _ => value.toString(),
-    };
     final approved = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -151,9 +118,9 @@ class _BackupPageState extends State<BackupPage> {
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(labels[entry.key] ?? entry.key),
+                    title: Text(labels.names[entry.key] ?? entry.key),
                     subtitle: Text(
-                      'Actual · ${display(result.remote['data'][entry.key == 'product' ? 'label' : entry.key])}\nCopia · ${display(entry.value)}',
+                      'Actual · ${labels.value(entry.key, result.remote['data'][entry.key == 'product' ? 'label' : entry.key])}\nCopia · ${labels.value(entry.key, entry.value)}',
                     ),
                     value: chosen.contains(entry.key),
                     onChanged: (yes) => setDialogState(() {
@@ -173,13 +140,7 @@ class _BackupPageState extends State<BackupPage> {
                       SelectableText(pretty.convert(result.remote['data'])),
                     ],
                   ),
-                for (final step in result.steps) ...[
-                  Text(
-                    actions[step.action] ?? step.action,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  SelectableText(pretty.convert(step.changes)),
-                ],
+                BackupStepList(steps: result.steps, labels: labels),
               ],
               if (item.kind == 'photo' && result.remote['data'] == null)
                 Image.memory(
