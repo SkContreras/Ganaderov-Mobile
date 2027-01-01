@@ -8,6 +8,7 @@ import '../../../livestock/data/supabase_inventory_repository.dart';
 import '../../../livestock/domain/inventory.dart';
 import '../widgets/backup_preview.dart';
 import '../../domain/ranch_backup.dart';
+import 'backup_review_page.dart';
 
 class BackupPage extends StatefulWidget {
   const BackupPage({super.key, required this.repository});
@@ -18,11 +19,7 @@ class BackupPage extends StatefulWidget {
 
 class _BackupPageState extends State<BackupPage> {
   bool busy = false;
-  String message = '', query = '';
-  InventorySnapshot? scope;
-  List<BackupItem> items = [];
-  BackupIndex index = BackupIndex([]);
-  final done = <BackupItem>{};
+  String message = '';
   SupabaseInventoryRepository get repo => widget.repository;
   Future<void> run(Future<String> Function() action) async {
     if (busy) return;
@@ -73,24 +70,37 @@ class _BackupPageState extends State<BackupPage> {
       bytes.add(chunk);
     }
     if (!mounted || repo.client.auth.currentUser?.id != s.userId) return '';
-    items = parseBackup(bytes.takeBytes(), s, repo.project);
-    index = BackupIndex(items);
-    done.clear();
-    scope = s;
-    query = '';
-    return '${items.length} registros para revisar en ${s.ranchName}. No se ha aplicado ningún cambio.';
+    final items = parseBackup(bytes.takeBytes(), s, repo.project);
+    if (items.isEmpty) return 'La copia no contiene registros para revisar.';
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => BackupReviewPage(
+          ranchName: s.ranchName,
+          items: items,
+          onReview: (page, item, title) => review(page, s, item, title),
+        ),
+      ),
+    );
+    return '';
   }
 
-  Future<String> review(BackupItem item) async {
+  Future<BackupOutcome?> review(
+    BuildContext page,
+    InventorySnapshot scope,
+    BackupItem item,
+    String title,
+  ) async {
     final s = await repo.load();
-    if (s.userId != scope?.userId || s.ownerId != scope?.ownerId) {
+    if (s.userId != scope.userId || s.ownerId != scope.ownerId) {
       throw StateError('La cuenta o el rancho cambió.');
     }
     final result = await repo.inspectBackup(s, item);
-    if (!mounted) return '';
+    if (!page.mounted) return null;
     if (result.steps.isEmpty) {
-      done.add(item);
-      return 'La copia coincide con los datos actuales.';
+      return (
+        complete: true,
+        message: 'La copia coincide con los datos actuales.',
+      );
     }
     var reason = '';
     const pretty = JsonEncoder.withIndent('  ');
@@ -98,8 +108,11 @@ class _BackupPageState extends State<BackupPage> {
     final chosen = options.keys.toSet();
     final labels = BackupLabels(s);
     final requiresReason = result.steps.any((e) => e.action == 'event.update');
+    final preview = item.kind == 'photo' && result.remote['data'] == null
+        ? originalBytes(item.data)
+        : null;
     final approved = await showDialog<bool>(
-      context: context,
+      context: page,
       builder: (c) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
           scrollable: true,
@@ -108,8 +121,23 @@ class _BackupPageState extends State<BackupPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(index.title(item)),
+              Text(title),
               const Divider(),
+              if (preview != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 148),
+                    child: Image.memory(
+                      preview,
+                      fit: BoxFit.contain,
+                      cacheWidth: 480,
+                      semanticLabel: 'Foto de la copia',
+                      errorBuilder: (_, e, s) =>
+                          const Text('Imagen no disponible'),
+                    ),
+                  ),
+                ),
               if (options.isNotEmpty) ...[
                 const Text(
                   'Marca los cambios que quieres aplicar. Los demás datos se conservarán.',
@@ -142,12 +170,6 @@ class _BackupPageState extends State<BackupPage> {
                   ),
                 BackupStepList(steps: result.steps, labels: labels),
               ],
-              if (item.kind == 'photo' && result.remote['data'] == null)
-                Image.memory(
-                  originalBytes(item.data),
-                  cacheWidth: 400,
-                  errorBuilder: (_, e, s) => const Text('Imagen no disponible'),
-                ),
               if (item.kind == 'forecast')
                 const Text(
                   'Se recuperan los datos de partida. El servidor calcula la evaluación.',
@@ -179,87 +201,54 @@ class _BackupPageState extends State<BackupPage> {
         ),
       ),
     );
-    if (!mounted || approved != true) return '';
+    if (!page.mounted || approved != true) return null;
     await repo.restoreItem(
       s,
       result,
       reason,
       fields: options.isEmpty ? null : chosen,
     );
-    if (chosen.length == options.length) done.add(item);
-    return 'Registro encolado. Comprueba la confirmación en Sincronización.';
+    return (
+      complete: chosen.length == options.length,
+      message: 'Guardado para sincronizar. Consulta el resultado en Ajustes → Sincronización.',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final filtered = index.search(query);
     return Scaffold(
       appBar: AppBar(title: const Text('Copias de seguridad')),
       body: SafeArea(
-        child: ListView.builder(
+        child: ListView(
           padding: const EdgeInsets.all(16),
-          itemCount: filtered.length + 1,
-          itemBuilder: (context, i) {
-            if (i == 0) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'La copia JSON contiene fichas, historial, fotos originales, jornadas, pronósticos y configuración. Guárdala en un lugar privado. El archivo no está cifrado.',
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton.icon(
-                    onPressed: busy ? null : () => run(export),
-                    icon: const Icon(Icons.file_download_outlined),
-                    label: const Text('Exportar copia'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: busy ? null : () => run(open),
-                    icon: const Icon(Icons.file_upload_outlined),
-                    label: const Text('Revisar copia JSON'),
-                  ),
-                  const Text(
-                    'Solo el propietario puede importar. Revisa cada cambio antes de enviarlo. Las bajas eliminadas no se aplican y las asistencias se recuperan desde su jornada.',
-                  ),
-                  if (busy) const LinearProgressIndicator(),
-                  if (message.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Text(
-                        message,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
-                  if (items.isNotEmpty)
-                    TextField(
-                      key: ObjectKey(items),
-                      onChanged: (v) =>
-                          setState(() => query = v.trim().toLowerCase()),
-                      decoration: const InputDecoration(
-                        prefixIcon: Icon(Icons.search),
-                        hintText: 'Buscar por arete o actividad',
-                      ),
-                    ),
-                  if (items.isNotEmpty && filtered.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.only(top: 16),
-                      child: Text('No hay coincidencias en la copia.'),
-                    ),
-                ],
-              );
-            }
-            final item = filtered[i - 1];
-            return ListTile(
-              title: Text(index.title(item)),
-              subtitle: done.contains(item) ? const Text('Revisado') : null,
-              trailing: Icon(
-                done.contains(item) ? Icons.check : Icons.chevron_right,
+          children: [
+            const Text(
+              'La copia JSON contiene fichas, historial, fotos originales, jornadas, pronósticos y configuración. Guárdala en un lugar privado. El archivo no está cifrado.',
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: busy ? null : () => run(export),
+              icon: const Icon(Icons.file_download_outlined),
+              label: const Text('Exportar copia'),
+            ),
+            OutlinedButton.icon(
+              onPressed: busy ? null : () => run(open),
+              icon: const Icon(Icons.file_upload_outlined),
+              label: const Text('Revisar copia JSON'),
+            ),
+            const Text(
+              'Solo el propietario puede importar. Revisa cada cambio antes de enviarlo. Las bajas eliminadas no se aplican y las asistencias se recuperan desde su jornada.',
+            ),
+            if (busy) const LinearProgressIndicator(),
+            if (message.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(
+                  message,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
-              onTap: busy || done.contains(item)
-                  ? null
-                  : () => run(() => review(item)),
-            );
-          },
+          ],
         ),
       ),
     );
