@@ -57,19 +57,21 @@ android {
     productFlavors {
         create("production") {
             dimension = "environment"
+            if (keystorePropertiesFile.exists()) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+        create("demo") {
+            dimension = "environment"
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            // This isolated sample must never use the distribution keystore.
+            signingConfig = signingConfigs.getByName("debug")
         }
         create("d4test") {
             dimension = "environment"
             applicationIdSuffix = ".d4test"
             versionNameSuffix = "-d4test"
-        }
-    }
-
-    buildTypes {
-        release {
-            if (keystorePropertiesFile.exists()) {
-                signingConfig = signingConfigs.getByName("release")
-            }
         }
     }
 }

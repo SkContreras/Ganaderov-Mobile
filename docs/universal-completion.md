@@ -9,9 +9,10 @@ documentan en [background-delivery-v1.md](background-delivery-v1.md).
 
 Abre el inventario con conexión. La descarga consulta `sync_read_entities` por
 lotes de hasta 100 entidades y conserva una revisión únicamente cuando el contenido
-devuelto coincide con el inventario. **Preparar trabajo sin conexión** permite
-comprobar la preparación explícitamente; si algún dato cambió durante la descarga,
-se pide actualizar el inventario. Abre también las jornadas que vas a utilizar.
+devuelto coincide con el inventario. **Preparar trabajo sin conexión** vuelve a
+descargar la base confirmada y comprueba también las jornadas y sus revisiones.
+Si la señal se pierde o un dato cambia, la app avisa de que la preparación quedó
+incompleta. Abre con conexión las fotografías que vayas a necesitar.
 
 La copia verificada de la membresía, el inventario y las revisiones duran como
 máximo 24 horas. Una entidad sin revisión confirmada, una copia vencida, un cambio
@@ -35,11 +36,11 @@ corrección o eliminación. Las operaciones antiguas de corrección de peso ya
 persistidas siguen enviando exactamente su cuerpo original.
 
 Las fichas nuevas muestran **Por asignar** hasta descargar el ID interno asignado
-por el servidor. Para editar otros datos y cambiar a la vez entre activo y archivo,
-guarda primero la edición y después el cambio de estado. Cada paso queda separado
-y puede depender del anterior sin conexión.
+por el servidor. En una sola captura se puede editar y archivar o reactivar y
+editar. El móvil guarda ambos pasos juntos en SQLite. La segunda operación
+espera la revisión confirmada de la primera para enviarse al servidor.
 
-En **Ajustes → Configuración del ganado** se editan los cuatro módulos, los 31
+En **Ajustes → Campos y listas del rancho** se editan los cuatro módulos, los 31
 campos y las cinco listas (razas, lotes, potreros, corrales y estados). La
 identificación básica y los campos operativos automáticos mantienen sus
 restricciones. Los valores internos de las opciones no se renombran; se editan sus

@@ -106,6 +106,7 @@ class UniversalSync {
     Map<String, dynamic>? expectedPhoto,
     void Function()? verifyPhoto,
     void Function()? verifyCapture,
+    bool reviewedPhoto = false,
     List<String> dependencies = const [],
     String? revisionFrom,
     String? operationId,
@@ -158,7 +159,26 @@ class UniversalSync {
       'changes': changes,
     };
     verify(user);
-    if (action.startsWith('photo.')) {
+    if ((action == 'photo.create' &&
+            dependencies.isNotEmpty &&
+            attachment != null) ||
+        (reviewedPhoto && action.startsWith('photo.'))) {
+      await store.captureUniversalDraft(
+        user,
+        owner,
+        project,
+        operation,
+        dependencies: dependencies,
+        // A reviewed crop/primary change follows the revision acknowledged
+        // for the recovered photo, not the missing pre-import entity.
+        revisionFrom: revisionFrom,
+        attachment: attachment,
+        verify: () {
+          verify(user);
+          verifyCapture?.call();
+        },
+      );
+    } else if (action.startsWith('photo.')) {
       if (dependencies.isNotEmpty || revisionFrom != null) {
         throw StateError('Dependencia de fotografía no disponible');
       }
@@ -364,7 +384,7 @@ class UniversalSync {
               'p_owner': owner,
               'p_after': base['cursor'],
               'p_epoch': base['epoch'],
-              'p_limit': 50,
+              'p_limit': 100,
             },
           )
           .timeout(const Duration(seconds: 20));
@@ -372,23 +392,42 @@ class UniversalSync {
       return Map<String, dynamic>.from(raw as Map);
     }
 
+    // Checkpoint contiguous pages together. A failed fetch never advances a
+    // durable cursor past its corresponding records. The store reconciles a
+    // concurrent writer before committing the next checkpoint.
+    var base = previous ?? empty();
+    var staged = 0;
     for (var count = 0; count < 2000; count++) {
-      var base = previous ?? empty(), data = await page(base);
+      var data = await page(base);
       if (data['status'] == 'reset_required') {
-        if (previous == null || ++resets > 2) {
+        if (base['epoch'] == null || ++resets > 2) {
           throw StateError('No se pudo restablecer el cursor');
         }
         base = empty();
+        staged = 0;
         data = await page(base);
       }
       final next = applyChangePage(base, data, owner);
       verify(user);
+      if (++staged < 5 && data['hasMore'] == true) {
+        base = next;
+        continue;
+      }
+      staged = 0;
+      if (identical(base, previous) &&
+          previous != null &&
+          next['epoch'] == previous['epoch'] &&
+          next['cursor'] == previous['cursor'] &&
+          data['hasMore'] == false) {
+        return previous;
+      }
       if (await store.commitMirror(user, owner, project, previous, next)) {
         previous = next;
         if (data['hasMore'] == false) return next;
       } else {
         previous = await store.readMirror(user, owner, project);
       }
+      base = previous ?? empty();
     }
     throw StateError('Descarga incompleta; cursor conservado');
   }

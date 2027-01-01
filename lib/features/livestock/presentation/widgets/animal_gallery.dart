@@ -1,8 +1,10 @@
-import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../domain/animal_registration.dart';
 
 import '../../domain/inventory.dart';
 import '../../domain/animal_photos.dart';
@@ -28,7 +30,8 @@ Future<void> shareAnimalPhoto({
     context: context,
     builder: (_) => _PhotoSelectionDialog(
       title: 'Compartir fotografía',
-      subtitle: 'Elige el original de ${animal.title}. La imagen puede incluir metadatos de la cámara.',
+      subtitle:
+          'Elige el original de ${animal.title}. La imagen puede incluir metadatos de la cámara.',
       photos: ordered,
       snapshot: snapshot,
       animalId: animal.id,
@@ -48,9 +51,15 @@ Future<void> shareAnimalPhoto({
         .invokeMethod<void>('sharePhoto', {'bytes': bytes, 'mime': mime});
   } catch (_) {
     if (context.mounted && isCurrent()) {
-      messenger.showSnackBar(SnackBar(content: Text(snapshot.offline
-          ? 'No se pudo compartir. Comprueba que la foto esté guardada en el dispositivo.'
-          : 'No se pudo compartir la fotografía. Inténtalo de nuevo.')));
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            snapshot.offline
+                ? 'No se pudo compartir. Comprueba que la foto esté guardada en el dispositivo.'
+                : 'No se pudo compartir la fotografía. Inténtalo de nuevo.',
+          ),
+        ),
+      );
     }
   }
 }
@@ -98,6 +107,37 @@ class _AnimalGalleryState extends State<AnimalGallery> {
   }
 
   Future<void> _pick(ImageSource source) => _run(() async {
+    final repo = widget.repository;
+    final snapshot = widget.snapshot;
+    final id = widget.animal.id;
+    if (source == ImageSource.gallery &&
+        repo is GalleryCapture &&
+        snapshot.offlineWritesEnabled) {
+      final files = await _picker.pickMultiImage(requestFullMetadata: false);
+      if (files.isEmpty || !mounted) return;
+      final selected = <InitialPhoto>[];
+      var total = 0;
+      for (final file in files) {
+        final length = await file.length();
+        total += length;
+        if (length > 10 * 1024 * 1024 || total > 24 * 1024 * 1024) {
+          throw StateError('Hasta 10 MB por foto y 24 MB por selección.');
+        }
+        selected.add((
+          id: const Uuid().v4(),
+          name: file.name,
+          bytes: await file.readAsBytes(),
+        ));
+      }
+      if (!mounted ||
+          widget.animal.id != id ||
+          !identical(repo, widget.repository)) {
+        return;
+      }
+      await (repo as GalleryCapture).addPhotos(snapshot, id, selected);
+      if (mounted) await widget.onChanged();
+      return;
+    }
     final file = await _picker.pickImage(
       source: source,
       requestFullMetadata: false,
@@ -108,12 +148,8 @@ class _AnimalGalleryState extends State<AnimalGallery> {
     }
     final bytes = await file.readAsBytes();
     if (!mounted) return;
-    await widget.repository.addPhoto(
-      widget.snapshot,
-      widget.animal.id,
-      bytes,
-      file.name,
-    );
+    if (widget.animal.id != id || !identical(repo, widget.repository)) return;
+    await repo.addPhoto(snapshot, id, bytes, file.name);
     if (mounted) await widget.onChanged();
   });
   Future<void> _editCrop(
@@ -266,15 +302,20 @@ class _AnimalGalleryState extends State<AnimalGallery> {
           ),
         if (ordered.isNotEmpty && scope.status == 'active')
           OutlinedButton.icon(
-            onPressed: _busy ? null : () => _run(() => shareAnimalPhoto(
-              context: context,
-              snapshot: scope,
-              animal: widget.animal,
-              repository: widget.repository,
-              isCurrent: () => mounted &&
-                  identical(widget.snapshot, scope) &&
-                  widget.animal.id == animalId,
-            )),
+            onPressed: _busy
+                ? null
+                : () => _run(
+                    () => shareAnimalPhoto(
+                      context: context,
+                      snapshot: scope,
+                      animal: widget.animal,
+                      repository: widget.repository,
+                      isCurrent: () =>
+                          mounted &&
+                          identical(widget.snapshot, scope) &&
+                          widget.animal.id == animalId,
+                    ),
+                  ),
             icon: const Icon(Icons.share_outlined),
             label: const Text('Compartir fotografía'),
           ),
@@ -383,7 +424,10 @@ class _AnimalGalleryState extends State<AnimalGallery> {
                   },
             child: const Text('Quitar fotografía'),
           ),
-        if (widget.snapshot.canManage)
+        if (widget.animal.active &&
+            (widget.snapshot.canManage ||
+                widget.repository is GalleryCapture &&
+                    widget.snapshot.canCaptureAnimals))
           Container(
             margin: const EdgeInsets.only(top: 8, bottom: 8),
             padding: const EdgeInsets.all(16),

@@ -24,6 +24,15 @@ if [[ $# -eq 0 ]]; then
 fi
 
 cd "$ROOT_DIR"
+flags=()
+for flag in SYNC_UNIVERSAL_V1 SYNC_INCREMENTAL_V1 SYNC_BACKGROUND_V1 SYNC_EVENT_RPC_V1 SYNC_JOURNEY_RPC_V1; do
+  case "${!flag:-}" in
+    true|false) flags+=("--dart-define=$flag=${!flag}") ;;
+    "") ;;
+    *) printf 'Valor de %s inválido. Usa true o false.\n' "$flag" >&2; exit 2 ;;
+  esac
+done
 exec flutter "$@" \
   "--dart-define=SUPABASE_URL=$SUPABASE_URL" \
-  "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY"
+  "--dart-define=SUPABASE_PUBLISHABLE_KEY=$SUPABASE_PUBLISHABLE_KEY" \
+  "${flags[@]}"

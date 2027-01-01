@@ -28,28 +28,57 @@ extension UniversalDraftStore on OfflineStore {
     Map<String, dynamic> entity, {
     void Function()? verify,
   }) async {
-    final revision = entity['revision'];
-    if (!['animal', 'event', 'journey', 'config'].contains(kind) ||
-        revision is! int ||
-        revision < 0 ||
-        revision > 9007199254740991 ||
-        (entity['data'] != null && entity['data'] is! Map)) {
-      throw const FormatException('Revisión inválida');
+    await saveEntityRevisions(user, owner, project, [
+      (kind, id, entity),
+    ], verify: verify);
+  }
+
+  Future<void> saveEntityRevisions(
+    String user,
+    String owner,
+    String project,
+    Iterable<(String, String, Map<String, dynamic>)> rows, {
+    void Function()? verify,
+  }) async {
+    if (rows.isEmpty) return;
+    verify?.call();
+    final timestamp = DateTime.now().millisecondsSinceEpoch;
+    final batchRows = <List<Object>>[];
+    for (final (kind, id, entity) in rows) {
+      final revision = entity['revision'];
+      if (![
+            'animal',
+            'event',
+            'journey',
+            'config',
+            'forecast',
+          ].contains(kind) ||
+          revision is! int ||
+          revision < 0 ||
+          revision > 9007199254740991 ||
+          (entity['data'] != null && entity['data'] is! Map)) {
+        throw const FormatException('Revisión inválida');
+      }
+      batchRows.add([
+        user,
+        owner,
+        project,
+        kind,
+        id,
+        timestamp,
+        _seal(jsonEncode(entity), ['entity', user, owner, project, kind, id]),
+      ]);
     }
     await transaction(() async {
       verify?.call();
-      await customStatement(
-        'INSERT INTO entity_revisions(user_id,owner_id,project,kind,entity_id,saved_at,payload) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,owner_id,project,kind,entity_id) DO UPDATE SET saved_at=excluded.saved_at,payload=excluded.payload',
-        [
-          user,
-          owner,
-          project,
-          kind,
-          id,
-          DateTime.now().millisecondsSinceEpoch,
-          _seal(jsonEncode(entity), ['entity', user, owner, project, kind, id]),
-        ],
-      );
+      await batch((batch) {
+        for (final args in batchRows) {
+          batch.customStatement(
+            'INSERT INTO entity_revisions(user_id,owner_id,project,kind,entity_id,saved_at,payload) VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id,owner_id,project,kind,entity_id) DO UPDATE SET saved_at=excluded.saved_at,payload=excluded.payload',
+            args,
+          );
+        }
+      });
       verify?.call();
     });
   }
@@ -113,6 +142,7 @@ extension UniversalDraftStore on OfflineStore {
     String owner,
     String project,
     Map<String, dynamic> operation, {
+    String? attachment,
     List<String> dependencies = const [],
     String? revisionFrom,
     void Function()? verify,
@@ -123,6 +153,9 @@ extension UniversalDraftStore on OfflineStore {
     dependencies = List<String>.of(dependencies);
     final id = operation['operationId'] as String;
     final create = (operation['action'] as String).endsWith('.create');
+    if ((operation['action'] == 'photo.create') != (attachment != null)) {
+      throw StateError('Original de fotografía inválido');
+    }
     if (operation['ownerId'] != owner ||
         project.isEmpty ||
         dependencies.contains(id) ||
@@ -165,18 +198,45 @@ extension UniversalDraftStore on OfflineStore {
         }
       }
       await customStatement(
-        'INSERT INTO universal_drafts(user_id,owner_id,project,operation_id,payload) VALUES(?,?,?,?,?)',
+        'INSERT INTO universal_drafts(user_id,owner_id,project,operation_id,payload,attachment) VALUES(?,?,?,?,?,?)',
         [
           user,
           owner,
           project,
           id,
           _seal(body, _draftScope(user, owner, project, id)),
+          attachment == null
+              ? null
+              : await _sealLarge(attachment, [
+                  ..._draftScope(user, owner, project, id),
+                  'attachment',
+                ]),
         ],
       );
       verify?.call();
     });
     await sealReadyDrafts(user, owner, project, verify: verify);
+  }
+
+  Future<String?> draftAttachment(
+    String user,
+    String owner,
+    String project,
+    String id,
+  ) async {
+    final row = await customSelect(
+      'SELECT attachment FROM universal_drafts WHERE user_id=? AND owner_id=? AND project=? AND operation_id=?',
+      variables: [
+        for (final v in [user, owner, project, id]) Variable.withString(v),
+      ],
+    ).getSingleOrNull();
+    final value = row?.readNullable<String>('attachment');
+    return value == null
+        ? null
+        : await _openLarge(value, [
+            ..._draftScope(user, owner, project, id),
+            'attachment',
+          ]);
   }
 
   Future<void> sealReadyDrafts(
@@ -294,9 +354,28 @@ extension UniversalDraftStore on OfflineStore {
           operation['baseRevision'] = receiptRevision;
         }
         verify?.call();
-        await enqueueUniversal(user, owner, operation);
+        String? attachment;
+        if (operation['action'] == 'photo.create') {
+          attachment = await draftAttachment(user, owner, project, id);
+          if (attachment == null) {
+            throw StateError('Falta el original seleccionado');
+          }
+        }
+        if ((operation['action'] as String).startsWith('photo.')) {
+          await customStatement(
+            'INSERT INTO photo_local_changes(user_id,owner_id,project,animal_id,operation_id) VALUES(?,?,?,?,?)',
+            [
+              user,
+              owner,
+              project,
+              (operation['changes'] as Map)['animalId'],
+              id,
+            ],
+          );
+        }
+        await enqueueUniversal(user, owner, operation, attachment: attachment);
         await customStatement(
-          "UPDATE universal_drafts SET state='sealed' WHERE user_id=? AND owner_id=? AND operation_id=? AND state='waiting'",
+          "UPDATE universal_drafts SET state='sealed',attachment=NULL WHERE user_id=? AND owner_id=? AND operation_id=? AND state='waiting'",
           [user, owner, id],
         );
       }
@@ -311,7 +390,8 @@ extension UniversalDraftStore on OfflineStore {
     bool includeArchived = false,
   }) async {
     final rows = await customSelect(
-      'SELECT d.operation_id,d.payload AS draft,d.state AS draft_state,d.error,d.visible,o.payload,o.state,o.receipt,o.resolved_by FROM universal_drafts d LEFT JOIN universal_outbox o ON o.user_id=d.user_id AND o.owner_id=d.owner_id AND o.operation_id=d.operation_id WHERE d.user_id=? AND d.owner_id=? AND d.project=? ORDER BY d.rowid',
+      'SELECT d.operation_id,d.payload AS draft,d.state AS draft_state,d.error,d.visible,o.payload,o.state,o.receipt,o.resolved_by FROM universal_drafts d LEFT JOIN universal_outbox o ON o.user_id=d.user_id AND o.owner_id=d.owner_id AND o.operation_id=d.operation_id WHERE d.user_id=? AND d.owner_id=? AND d.project=? '
+      "${includeArchived ? '' : "AND d.visible=1 AND COALESCE(o.state,d.state) <> 'archived' "}ORDER BY d.rowid",
       variables: [
         Variable.withString(user),
         Variable.withString(owner),

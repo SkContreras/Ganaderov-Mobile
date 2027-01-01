@@ -120,8 +120,9 @@ void main() {
         final photos = AnimalPhoto.fromSnapshot(preview, 'a');
         expect(preview.photoSyncStates['a'], 'pending');
         if (action == 'crop') expect(photos.first.crop.zoom, 2.4);
-        if (action == 'primary')
+        if (action == 'primary') {
           expect(photos.singleWhere((photo) => photo.primary).id, secondPhoto);
+        }
         if (action == 'delete') expect(photos.single.id, secondPhoto);
         await expectLater(
           repository.savePhotoCrop(
@@ -294,7 +295,7 @@ void main() {
   test('account change during download prevents returning or caching the old account bytes', () async {
     final download = Completer<http.Response>(), started = Completer<void>();
     handle = (request) async {
-      if (request.url.path.endsWith('get_my_ranch_context'))
+      if (request.url.path.endsWith('get_my_ranch_context')) {
         return http.Response(
           jsonEncode({
             'status': 'active',
@@ -304,6 +305,7 @@ void main() {
           200,
           headers: {'content-type': 'application/json'},
         );
+      }
       started.complete();
       return download.future;
     };

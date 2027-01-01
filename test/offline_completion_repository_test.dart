@@ -16,7 +16,10 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'completion_test_fixtures.dart';
 
+import 'package:ganaderov/features/livestock/domain/animal_photos.dart';
+
 void main() {
+  Directory? temporary;
   late OfflineStore db;
   late SupabaseClient client;
   late SupabaseInventoryRepository repository;
@@ -54,11 +57,217 @@ void main() {
   tearDown(() async {
     await client.dispose();
     await db.close();
+    await temporary?.delete(recursive: true);
+    temporary = null;
   });
+
+  test(
+    'idle polling preserves open screens, new revisions trigger a refresh',
+    () async {
+      var refreshes = 0, head = 7;
+      await db.commitMirror(
+        completionUser,
+        completionOwner,
+        completionProject,
+        null,
+        {
+          'ownerId': completionOwner,
+          'cursor': 7,
+          'epoch': 'first',
+          'records': [],
+        },
+      );
+      repository = SupabaseInventoryRepository(
+        client,
+        store: db,
+        universalEnabled: true,
+        incrementalEnabled: true,
+        project: completionProject,
+        onSynced: () => refreshes++,
+      );
+      response = (request) async {
+        final membership = request.url.path.endsWith('/get_my_ranch_context');
+        if (!membership) {
+          expect(request.url.path, endsWith('/sync_pull_changes'));
+        }
+        return http.Response(
+          jsonEncode(
+            membership
+                ? {
+                    'status': 'active',
+                    'role': 'owner',
+                    'owner_id': completionOwner,
+                  }
+                : {'epoch': 'first', 'status': 'ok', 'head': head},
+          ),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      };
+      await repository.syncEvents();
+      expect(refreshes, 1);
+      await repository.syncEvents();
+      expect(refreshes, 1);
+      head++;
+      await repository.syncEvents();
+      expect(refreshes, 2);
+      expect(
+        (await db.readMirror(
+          completionUser,
+          completionOwner,
+          completionProject,
+        ))!['cursor'],
+        7,
+      );
+    },
+  );
+
+  test(
+    'parallel screens share a request and the next refresh rechecks membership',
+    () async {
+      response = (_) async => http.Response(
+        '{"status":"unassigned"}',
+        200,
+        headers: {'content-type': 'application/json'},
+      );
+      final results = await Future.wait([
+        repository.load(),
+        repository.load(),
+        repository.load(),
+      ]);
+      expect(results.map((s) => s.status), everyElement('unassigned'));
+      expect(network, hasLength(1));
+      await repository.load();
+      expect(network, hasLength(2));
+    },
+  );
+
+  test('multi-photo capture rolls back invalid batches, survives refresh and preserves the first primary offline', () async {
+    final s = completionSnapshot(offline: true);
+    final bytes = Uint8List.fromList([255, 216, 255, 10]);
+    final first = (
+      id: '99999999-9999-4999-8999-999999999999',
+      name: 'uno.jpg',
+      bytes: bytes,
+    );
+    final second = (
+      id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      name: 'dos.jpg',
+      bytes: bytes,
+    );
+    await expectLater(
+      repository.addPhotos(s, 'a', [
+        first,
+        (id: second.id, name: second.name, bytes: Uint8List(1)),
+      ]),
+      throwsStateError,
+    );
+    expect(await db.universalPending(completionUser, completionOwner), isEmpty);
+    await repository.addPhotos(s, 'a', [first, second]);
+    final result = await repository.refreshLocalInventory(s);
+    final photos = AnimalPhoto.fromSnapshot(result, 'a');
+    expect(photos, hasLength(2));
+    expect(photos.singleWhere((p) => p.primary).id, first.id);
+    for (final p in photos) {
+      expect(await repository.readPhoto(result, 'a', p), bytes);
+    }
+    await expectLater(repository.addPhotos(s, 'a', [first]), throwsStateError);
+    expect(network, isEmpty);
+  });
+
+  test(
+    'registration keeps offline photos and waits for durable parent receipts',
+    () async {
+      final snapshot = completionSnapshot(offline: true);
+      final bytes = Uint8List.fromList([255, 216, 255, 10]);
+      final photos = [
+        for (final id in [
+          '99999999-9999-4999-8999-999999999999',
+          'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+        ])
+          (id: id, name: 'rancho.jpg', bytes: bytes),
+      ];
+      await repository.registerAnimal(
+        snapshot,
+        newAnimal,
+        '88888888-8888-4888-8888-888888888888',
+        {'tag': '002', 'sex': 'Macho'},
+        [
+          const EventDraft(
+            id: newEvent,
+            type: 'weight',
+            date: '2026-01-01',
+            weight: 234.5,
+          ),
+        ],
+        photos,
+      );
+      final projected = await repository.refreshLocalInventory(snapshot);
+      expect(
+        projected.animals
+            .singleWhere((a) => a.id == newAnimal)
+            .latestWeight!
+            .weight,
+        234.5,
+      );
+      final local = AnimalPhoto.fromSnapshot(projected, newAnimal);
+      expect(local, hasLength(2));
+      expect(local.first.primary, isTrue);
+      expect(
+        await repository.readPhoto(projected, newAnimal, local.first),
+        bytes,
+      );
+      expect(
+        await db.universalPending(completionUser, completionOwner),
+        hasLength(1),
+      );
+      expect(network, isEmpty);
+      final actions = <String>[];
+      response = (request) async {
+        if (request.url.path.contains('/storage/')) {
+          expect(request.bodyBytes, containsAllInOrder(bytes));
+          return http.Response(
+            '{"Key":"image"}',
+            200,
+            headers: {'content-type': 'application/json'},
+          );
+        }
+        final operation = jsonDecode(request.body)['p_operation'] as Map;
+        actions.add(operation['action'] as String);
+        return http.Response(
+          jsonEncode({
+            'protocolVersion': 1,
+            'operationId': operation['operationId'],
+            'status': 'applied',
+            'revision': 1,
+            'serverReceivedAt': DateTime.now().toUtc().toIso8601String(),
+            'code': 'OK',
+          }),
+          200,
+          headers: {'content-type': 'application/json'},
+        );
+      };
+      await UniversalSync(
+        client,
+        db,
+        completionProject,
+      ).flush(completionUser, completionOwner, 'fixture', manual: true);
+      expect(actions, [
+        'animal.create',
+        'event.create',
+        'photo.create',
+        'photo.create',
+      ]);
+      expect(
+        await db.universalPending(completionUser, completionOwner),
+        isEmpty,
+      );
+    },
+  );
 
   test('new animal, event, journey attendance, finish and resume persist offline then seal from receipts', () async {
     final directory = await Directory.systemTemp.createTemp('ganaderov-chain-');
-    addTearDown(() => directory.delete(recursive: true));
+    temporary = directory;
     await db.close();
     final file = File('${directory.path}/chain.sqlite'),
         cipher = LocalCipher(Uint8List(32));
@@ -193,6 +402,43 @@ void main() {
       isTrue,
     );
     expect(await db.universalPending(completionUser, completionOwner), isEmpty);
+  });
+
+  test('editing a ficha together with archive and restore queues both steps in RPC order', () async {
+    var snapshot = completionSnapshot(offline: true);
+    final first = '6131a48f-a1a4-45cc-8703-c6561faf3332';
+    final fields = {
+      'status': 'Vendido',
+      'name': 'Sol mayor',
+      'exitReason': 'Venta',
+    };
+    await repository.saveAnimal(snapshot, 'a', fields, operationId: first);
+    await repository.saveAnimal(snapshot, 'a', fields, operationId: first);
+    snapshot = await repository.refreshLocalInventory(snapshot);
+    expect(snapshot.animals.single.value('name'), 'Sol mayor');
+    expect(snapshot.animals.single.active, isFalse);
+    await repository.saveAnimal(snapshot, 'a', {
+      'status': 'Activo',
+      'color': 'Negro',
+    });
+    snapshot = await repository.refreshLocalInventory(snapshot);
+    expect(snapshot.animals.single.active, isTrue);
+    expect(snapshot.animals.single.value('color'), 'Negro');
+    final entries = await db.localUniversalChanges(
+      completionUser,
+      completionOwner,
+      completionProject,
+    );
+    expect(entries.map((e) => (e['operation'] as Map)['action']), [
+      'animal.update',
+      'animal.archive',
+      'animal.restore',
+      'animal.update',
+    ]);
+    for (var i = 1; i < entries.length; i++) {
+      expect(entries[i]['revisionFrom'], entries[i - 1]['id']);
+    }
+    expect(network, isEmpty);
   });
 
   test('offline edit, archive and restore preserve confirmed cache and chain exact revisions', () async {
@@ -446,7 +692,7 @@ void main() {
         );
       };
       await expectLater(
-        repository.prepareOfflineInventory(snapshot),
+        repository.cacheInventoryRevisions(snapshot),
         throwsStateError,
       );
       expect(

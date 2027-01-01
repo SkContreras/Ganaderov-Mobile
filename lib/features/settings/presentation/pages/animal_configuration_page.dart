@@ -122,6 +122,159 @@ class _AnimalConfigurationPageState extends State<AnimalConfigurationPage> {
     });
   }
 
+  String _query = '', _module = 'all', _filter = 'all';
+  int _resetKey = 0;
+  List<AnimalField> get _filtered => configurationFields.where((f) {
+    final field = _config!['fields'][f.id] as Map;
+    if (_module != 'all' && _module != f.module) return false;
+    if (!'${field['label']} ${f.label} ${f.id}'.toLowerCase().contains(
+      _query,
+    )) {
+      return false;
+    }
+    return switch (_filter) {
+      'enabled' => field['enabled'] == true,
+      'disabled' => field['enabled'] != true,
+      'required' => field['required'] == true,
+      'summary' => field['detailVisibility'] == 'summary',
+      'basic' ||
+      'advanced' => field['form'] == true && field['formLevel'] == _filter,
+      _ => true,
+    };
+  }).toList();
+
+  Widget _shortcuts() {
+    final config = _config!;
+    final form = AnimalFormConfig(config);
+    final preview = animalFields
+        .where((f) => form.visible(f) && form.basic(f))
+        .toList();
+    Widget choose(
+      String label,
+      String value,
+      Map<String, String> choices,
+      ValueChanged<String> changed,
+    ) => DropdownButtonFormField<String>(
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label),
+      items: [
+        for (final e in choices.entries)
+          DropdownMenuItem(value: e.key, child: Text(e.value)),
+      ],
+      onChanged: (v) => setState(() => changed(v!)),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Plantillas de captura',
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final e in capturePresets.entries)
+              ChoiceChip(
+                label: Text(e.value),
+                selected: config['layout']['preset'] == e.key,
+                onSelected: !_editable
+                    ? null
+                    : (_) => setState(
+                        () => configureCapture(config, e.key, _filtered),
+                      ),
+              ),
+          ],
+        ),
+        Text('Vista previa · ${preview.length} campos básicos'),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final f in preview)
+              Chip(
+                label: Text(
+                  '${form.label(f)}${form.requiredField(f) ? ' *' : ''}',
+                ),
+              ),
+          ],
+        ),
+        TextField(
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search),
+            labelText: 'Buscar campos',
+          ),
+          onChanged: (v) => setState(() => _query = v.trim().toLowerCase()),
+        ),
+        choose('Módulo', _module, {
+          'all': 'Todos',
+          ...configurationModules,
+        }, (v) => _module = v),
+        choose('Mostrar', _filter, const {
+          'all': 'Todos los campos',
+          'enabled': 'Activos',
+          'disabled': 'Desactivados',
+          'basic': 'Básicos',
+          'advanced': 'Adicionales',
+          'required': 'Obligatorios',
+          'summary': 'Ficha resumida',
+        }, (v) => _filter = v),
+        Text('${_filtered.length} de ${configurationFields.length} campos'),
+        Wrap(
+          children: [
+            for (final e in const {
+              'enable': 'Activar',
+              'basic': 'Hacer básicos',
+              'advanced': 'Hacer adicionales',
+            }.entries)
+              TextButton(
+                onPressed: !_editable || _filtered.isEmpty
+                    ? null
+                    : () => setState(
+                        () => configureCapture(config, e.key, _filtered),
+                      ),
+                child: Text(e.value),
+              ),
+          ],
+        ),
+        if (_editable)
+          TextButton.icon(
+            icon: const Icon(Icons.restart_alt),
+            label: const Text('Restablecer campos'),
+            onPressed: () async {
+              final yes = await showDialog<bool>(
+                context: context,
+                builder: (c) => AlertDialog(
+                  title: const Text('¿Restablecer campos?'),
+                  content: const Text(
+                    'Se conservarán las listas del rancho. Revisa el resultado antes de guardar.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(c),
+                      child: const Text('Cancelar'),
+                    ),
+                    FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('Restablecer'),
+                    ),
+                  ],
+                ),
+              );
+              if (mounted && yes == true) {
+                setState(() {
+                  _config = editableAnimalConfiguration({
+                    'configVersion': 4,
+                    'lists': config['lists'],
+                  });
+                  _resetKey++;
+                });
+              }
+            },
+          ),
+      ],
+    );
+  }
+
   Widget _fieldSettings(AnimalField field) {
     final setting = (_config!['fields'] as Map)[field.id] as Map;
     final automatic = field.kind == 'automatic',
@@ -148,7 +301,7 @@ class _AnimalConfigurationPageState extends State<AnimalConfigurationPage> {
           enabled: _editable,
           maxLength: 80,
           decoration: const InputDecoration(labelText: 'Nombre visible'),
-          onChanged: (value) => setting['label'] = value.trim(),
+          onChanged: (value) => setState(() => setting['label'] = value.trim()),
           validator: (value) =>
               (value ?? '').trim().isEmpty ? 'Escribe una etiqueta' : null,
         ),
@@ -355,8 +508,12 @@ class _AnimalConfigurationPageState extends State<AnimalConfigurationPage> {
                     ),
                   const Divider(),
                   Text('Campos', style: Theme.of(context).textTheme.titleLarge),
-                  for (final field in configurationFields)
-                    _fieldSettings(field),
+                  _shortcuts(),
+                  for (final field in _filtered)
+                    KeyedSubtree(
+                      key: ValueKey('$_resetKey-${field.id}'),
+                      child: _fieldSettings(field),
+                    ),
                   const Divider(),
                   Text('Listas', style: Theme.of(context).textTheme.titleLarge),
                   for (final list in configurationLists.entries)

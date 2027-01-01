@@ -51,6 +51,13 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
       if (row['deleted_at'] != null) continue;
       final payload = row['payload'] as Map, id = row['animal_id'] as String;
       expected['animal:$id'] = payload['animal'];
+      for (final forecast
+          in (payload['forecasts'] as List? ?? const []).whereType<Map>()) {
+        if (forecast['id'] is String && forecast['animalId'] == id) {
+          expected['forecast:${forecast['id']}'] = forecast;
+          parents['forecast:${forecast['id']}'] = id;
+        }
+      }
       for (final event
           in (payload['events'] as List? ?? const []).whereType<Map>()) {
         if (event['id'] is String && event['journeyId'] == null) {
@@ -83,6 +90,7 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
       verify?.call();
       captureScope(snapshot);
       if (rows is! List) throw const FormatException('Revisiones inválidas');
+      final verified = <(String, String, Map<String, dynamic>)>[];
       for (final raw in rows.whereType<Map>()) {
         final key = '${raw['kind']}:${raw['id']}';
         if (!keys.contains(key) ||
@@ -90,20 +98,24 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
             (parents.containsKey(key) && raw['parentId'] != parents[key])) {
           continue;
         }
-        await store!.saveEntityRevision(
-          snapshot.userId,
-          snapshot.ownerId,
-          project,
-          raw['kind'] as String,
-          raw['id'] as String,
-          Map<String, dynamic>.from(raw),
-          verify: () {
-            verify?.call();
-            captureScope(snapshot);
-          },
-        );
-        matched.add(key);
+        if (matched.add(key)) {
+          verified.add((
+            raw['kind'] as String,
+            raw['id'] as String,
+            Map<String, dynamic>.from(raw),
+          ));
+        }
       }
+      await store!.saveEntityRevisions(
+        snapshot.userId,
+        snapshot.ownerId,
+        project,
+        verified,
+        verify: () {
+          verify?.call();
+          captureScope(snapshot);
+        },
+      );
     }
     if (matched.length != entries.length) {
       throw StateError(
@@ -137,12 +149,35 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
     InventorySnapshot s,
     Iterable<String> animals,
   ) async {
-    final result = <String>{};
-    for (final id in animals) {
-      final prior = await localPredecessor(s, 'animal', id);
-      if (prior != null) result.add(prior['id'] as String);
+    final requiredIds = animals.toSet();
+    if (requiredIds.isEmpty) return [];
+    final changes = await store!.localUniversalChanges(
+      s.userId,
+      s.ownerId,
+      project,
+    );
+    captureScope(s);
+    final latest = <String, Map<String, dynamic>>{};
+    for (final entry in changes) {
+      final operation = entry['operation'] as Map;
+      final id = operation['entityId'] as String;
+      if (requiredIds.contains(id) &&
+          (operation['action'] as String).startsWith('animal.')) {
+        latest[id] = entry;
+      }
     }
-    return result.toList();
+    final result = <String>[];
+    for (final id in requiredIds) {
+      final prior = latest[id];
+      if (prior == null) continue;
+      if (!projectsLocally(prior['state'] as String)) {
+        throw StateError(
+          'La operación anterior requiere revisión en Sincronización',
+        );
+      }
+      result.add(prior['id'] as String);
+    }
+    return result;
   }
 
   Future<int> capturedRevision(
@@ -196,6 +231,8 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
     List<String> dependencies = const [],
     String? operationId,
     bool managerOnly = false,
+    ({String action, Map<String, dynamic> changes})? nextAnimalChange,
+    bool deliver = true,
   }) async {
     final manager =
         managerOnly ||
@@ -242,7 +279,7 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
           );
         }
       }
-      await _universal.enqueue(
+      final first = await _universal.enqueue(
         s.userId,
         s.ownerId,
         action,
@@ -254,9 +291,36 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
         operationId: operationId,
         verifyCapture: () => captureScope(s, manager: manager),
       );
+      // Queue the entire edit in one local transaction. A conflict on the
+      // first change blocks the dependent one until the owner reviews it.
+      if (nextAnimalChange != null) {
+        if (kind != 'animal' ||
+            ![
+              'animal.update',
+              'animal.archive',
+            ].contains(nextAnimalChange.action)) {
+          throw StateError('Secuencia de edición inválida');
+        }
+        await _universal.enqueue(
+          s.userId,
+          s.ownerId,
+          nextAnimalChange.action,
+          id,
+          nextAnimalChange.changes,
+          dependencies: [first],
+          revisionFrom: first,
+          operationId: const Uuid().v5(
+            Namespace.url.value,
+            'ganaderov/animal/edit/$first/2',
+          ),
+          verifyCapture: () => captureScope(s, manager: true),
+        );
+      }
       captureScope(s, manager: manager);
     });
-    if (!s.offline) unawaited(syncEvents().catchError((Object _) {}));
+    if (deliver && !s.offline) {
+      unawaited(syncEvents().catchError((Object _) {}));
+    }
   }
 
   Future<void> captureEventCorrection(
@@ -353,6 +417,7 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
     Map<String, dynamic> incoming, {
     String? operationId,
     String? createId,
+    bool deliver = true,
   }) async {
     captureScope(s, manager: true);
     final current = id == null
@@ -438,7 +503,10 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
     }
     final changes = {
       for (final entry in incoming.entries)
-        if (id == null || !_sameJson(original[entry.key], entry.value))
+        if (id == null ||
+            (!_sameJson(original[entry.key], entry.value) &&
+                !(original[entry.key] == null &&
+                    (entry.value == '' || entry.value == false))))
           entry.key: entry.value,
     };
     if (changes.isEmpty) return;
@@ -446,28 +514,41 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
     if (id != null &&
         config.active(original['status']?.toString() ?? '') !=
             config.active(status)) {
-      if (changes.keys.any(
-        (key) => !['status', 'exitReason', 'exitNotes'].contains(key),
-      )) {
-        throw StateError(
-          'Guarda los otros cambios de la ficha y después cambia su estado',
-        );
-      }
       final active = config.active(status);
-      await captureChange(
-        s,
-        active ? 'animal.restore' : 'animal.archive',
-        animalId,
-        {
+      final fields = Map<String, dynamic>.from(changes)
+        ..remove('status')
+        ..remove('exitReason')
+        ..remove('exitNotes');
+      final transition = (
+        action: active ? 'animal.restore' : 'animal.archive',
+        changes: <String, dynamic>{
           'status': status,
           if (!active && changes.containsKey('exitReason'))
             'exitReason': changes['exitReason'],
           if (!active && changes.containsKey('exitNotes'))
             'exitNotes': changes['exitNotes'],
         },
+      );
+      final edit = (
+        action: 'animal.update',
+        changes: <String, dynamic>{'fields': fields},
+      );
+      // The shared RPC accepts edits on active animals only.
+      final first = fields.isEmpty || active ? transition : edit;
+      await captureChange(
+        s,
+        first.action,
+        animalId,
+        first.changes,
+        nextAnimalChange: fields.isEmpty
+            ? null
+            : active
+            ? edit
+            : transition,
         expected: original,
         dependencies: dependencies,
         operationId: operationId,
+        deliver: deliver,
       );
     } else {
       if (id != null && !config.active(status)) {
@@ -478,6 +559,7 @@ extension UniversalInventoryOperations on SupabaseInventoryRepository {
         id == null ? 'animal.create' : 'animal.update',
         animalId,
         {'fields': changes},
+        deliver: deliver,
         expected: id == null ? null : original,
         dependencies: dependencies,
         operationId: operationId,

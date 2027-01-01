@@ -129,9 +129,9 @@ void main() {
       await tester.scrollUntilVisible(note, 180);
       expect(tester.widget<Text>(note).maxLines, isNull);
       for (final (label, value) in [
-        ('Fecha de nacimiento', '2023-03-01'),
+        ('Fecha de nacimiento', '01/03/2023'),
         ('Nacimiento estimado', 'Sí'),
-        ('Fecha de ingreso al rancho', '2026-11-27'),
+        ('Fecha de ingreso al rancho', '27/11/2026'),
         ('Procedencia', 'Nacimiento propio'),
         ('Observaciones generales', _notes),
       ]) {

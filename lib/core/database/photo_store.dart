@@ -30,17 +30,19 @@ extension PhotoStore on OfflineStore {
   }
 
   bool _samePhotoJson(Object? a, Object? b) {
-    if (a is Map && b is Map)
+    if (a is Map && b is Map) {
       return a.length == b.length &&
           a.keys.every(
             (key) => b.containsKey(key) && _samePhotoJson(a[key], b[key]),
           );
-    if (a is List && b is List)
+    }
+    if (a is List && b is List) {
       return a.length == b.length &&
           List.generate(
             a.length,
             (i) => _samePhotoJson(a[i], b[i]),
           ).every((same) => same);
+    }
     return a == b;
   }
 
@@ -131,9 +133,10 @@ extension PhotoStore on OfflineStore {
   }) async {
     if (!path.startsWith('$owner/') ||
         bytes.isEmpty ||
-        bytes.length > maxOriginalBytes)
+        bytes.length > maxOriginalBytes) {
       throw ArgumentError('Original inválido');
-    final payload = _seal(base64Encode(bytes), [
+    }
+    final payload = await _sealLarge(base64Encode(bytes), [
       'photo-original',
       user,
       owner,
@@ -190,7 +193,7 @@ extension PhotoStore on OfflineStore {
     ).getSingleOrNull();
     if (row == null) return null;
     final bytes = base64Decode(
-      _open(row.read<String>('payload'), [
+      await _openLarge(row.read<String>('payload'), [
         'photo-original',
         user,
         owner,
@@ -198,8 +201,9 @@ extension PhotoStore on OfflineStore {
         path,
       ]),
     );
-    if (bytes.isEmpty || bytes.length > maxOriginalBytes)
+    if (bytes.isEmpty || bytes.length > maxOriginalBytes) {
       throw const FormatException('Original inválido');
+    }
     await customStatement(
       'UPDATE photo_originals SET accessed_at=? WHERE user_id=? AND owner_id=? AND project=? AND path=?',
       [DateTime.now().microsecondsSinceEpoch, user, owner, project, path],
@@ -221,8 +225,9 @@ extension PhotoStore on OfflineStore {
     final current = await read(user, project: project);
     if (current == null ||
         current.ownerId != owner ||
-        !['owner', 'admin'].contains(current.role))
+        !['owner', 'admin'].contains(current.role)) {
       throw StateError('Actualiza el inventario antes de editar fotografías.');
+    }
     final row = current.records
         .where((r) => r['animal_id'] == animalId && r['deleted_at'] == null)
         .firstOrNull;
@@ -238,10 +243,11 @@ extension PhotoStore on OfflineStore {
         _open(pending.read<String>('payload'), ['universal', user, owner, id]),
       ) as Map;
       if ((op['action'] as String).startsWith('photo.') &&
-          (op['changes'] as Map)['animalId'] == animalId)
+          (op['changes'] as Map)['animalId'] == animalId) {
         throw StateError(
           'Hay un cambio de fotografía pendiente para este animal. Sincronízalo o revísalo en Ajustes antes de otro cambio.',
         );
+      }
     }
     final waiting = await customSelect(
       "SELECT 1 FROM photo_local_changes p JOIN universal_outbox o ON o.user_id=p.user_id AND o.owner_id=p.owner_id AND o.operation_id=p.operation_id WHERE p.user_id=? AND p.owner_id=? AND p.project=? AND p.animal_id=? AND o.state='confirmed'",
@@ -252,10 +258,11 @@ extension PhotoStore on OfflineStore {
         Variable.withString(animalId as String),
       ],
     ).get();
-    if (waiting.isNotEmpty)
+    if (waiting.isNotEmpty) {
       throw StateError(
         'El cambio está confirmado. Actualiza la galería antes de otro cambio.',
       );
+    }
     if (operation['action'] != 'photo.create') {
       final photoId = operation['entityId'] as String;
       final metadata = await readPhotoMetadata(user, owner, project, photoId);
@@ -268,20 +275,22 @@ extension PhotoStore on OfflineStore {
           metadata['parentId'] != animalId ||
           metadata['revision'] != operation['baseRevision'] ||
           !_samePhotoJson(metadata['data'], expected) ||
-          !_samePhotoJson(selected, expected))
+          !_samePhotoJson(selected, expected)) {
         throw StateError(
           'No hay una revisión local vigente. Abre la fotografía con conexión antes de editarla.',
         );
+      }
       if (operation['action'] == 'photo.primary') {
         final primary = (photos as List)
             .whereType<Map>()
             .where((p) => p['primary'] == true)
             .firstOrNull;
         if (primary?['id'] !=
-            (operation['changes'] as Map)['previousPrimaryId'])
+            (operation['changes'] as Map)['previousPrimaryId']) {
           throw StateError(
             'La fotografía principal cambió. Actualiza la galería.',
           );
+        }
       }
     }
     verify();
@@ -345,6 +354,20 @@ extension PhotoStore on OfflineStore {
     String project,
     String photoId,
   ) async {
+    for (final entry in await localUniversalChanges(user, owner, project)) {
+      final operation = entry['operation'] as Map;
+      if (entry['state'] == 'waiting' &&
+          operation['action'] == 'photo.create' &&
+          operation['entityId'] == photoId) {
+        final data = await draftAttachment(
+          user,
+          owner,
+          project,
+          entry['id'] as String,
+        );
+        if (data != null) return base64Decode(data);
+      }
+    }
     for (final entry in await photoChanges(user, owner, project)) {
       final operation = entry['operation'] as Map;
       if (operation['action'] == 'photo.create' &&
@@ -357,8 +380,9 @@ extension PhotoStore on OfflineStore {
         );
         if (encoded == null) return null;
         final bytes = base64Decode(encoded);
-        if (bytes.length > maxOriginalBytes)
+        if (bytes.length > maxOriginalBytes) {
           throw const FormatException('Original inválido');
+        }
         return bytes;
       }
     }

@@ -1,5 +1,7 @@
 # Ganaderov Pruebas: APK D4
 
+> Esta página describe la variante d4test, que necesita un servidor de pruebas. Para instalar el rancho ficticio sin cuenta consulta la [guía del APK Demo](paridad-web.md).
+
 Este paquete instala **Ganaderov Pruebas**, con identificador
 `com.ganaderov.mobile.d4test`. Puede convivir con la aplicación normal. Es un APK
 debug para probar el backend indicado en `build-info.json`; no es un release

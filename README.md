@@ -17,17 +17,29 @@
 
 Ganaderov reúne la información del ganado, sus actividades y el trabajo cotidiano del rancho en una aplicación móvil. Su objetivo es facilitar la captura en campo, mantener trazabilidad y reconciliar los cambios con el backend compartido con Ganaderov Web.
 
+## Probar sin cuenta
+
+La variante **Ganaderov Demo** abre El Encino con datos ficticios y un almacén independiente. El APK de prueba se identifica como `com.ganaderov.mobile.demo` y su manifiesto de distribución excluye el permiso de Internet. La nube en la barra superior alterna entre trabajo sin señal y reconciliación local. Al volver a iniciar el proceso, la demo vuelve al estado conectado del simulador.
+
+En Windows, con Flutter, Java 21 y Android SDK disponibles, ejecuta desde la raíz del proyecto lo siguiente.
+
+```powershell
+.\tool\build_demo.ps1
+```
+
+El script verifica identificación, firma de desarrollo, alineación y permisos. Deja el APK y la suma SHA-256 en `build/demo`. También puedes ejecutar `flutter run --flavor demo --target lib/demo.dart`. Consulta la [guía de campo y verificación web](docs/paridad-web.md).
+
 ## Funcionalidades
 
 | Módulo | Capacidades |
 | --- | --- |
 | Inicio | Resumen del rancho e indicadores del inventario |
-| Ganado | Búsqueda por arete, nombre, raza e identificación oficial; fichas, historial y archivo |
+| Ganado | Búsqueda y lectura de códigos con cámara o desde una foto, altas consecutivas con pesajes, tratamientos y fotos, fichas, historial, correcciones con motivo, archivo y restauración |
 | Fotografías | Galería privada, encuadre, foto principal y acceso rápido para compartir originales mediante Android |
 | Jornadas | Registro de actividades, asistencia, cierre y reanudación según permisos |
-| Análisis | Indicadores productivos, pesajes y pronósticos |
-| Ajustes | Configuración del ganado, miembros y revisión de sincronización |
-| Autenticación | Correo, recuperación de contraseña, Google y Facebook (requiere proveedores configurados) |
+| Análisis | Gráfica interactiva, metas, pronósticos, cotizaciones, comparación de plazos y costos por animal y lote |
+| Ajustes | Plantillas, catálogos, borradores, miembros, copias JSON y revisión de sincronización |
+| Autenticación | Correo y contraseña, enlace de acceso, recuperación y confirmación, Google, Facebook y gestión de métodos vinculados según el proveedor |
 | Trabajo sin conexión | Persistencia cifrada, cola durable, dependencias y resolución de conflictos según flags y backend |
 
 ## Identidad visual
@@ -93,14 +105,14 @@ Las funcionalidades se organizan en capas `data`, `domain` y `presentation` cuan
 
 ## Desarrollo local
 
-Requisitos: Git, Flutter compatible con `pubspec.yaml`, Android SDK, Java 17 y un backend Supabase autorizado. En Linux, instala SQLite del sistema para las pruebas.
+Usa Git, Flutter compatible con `pubspec.yaml`, Android SDK y JDK 21. La app conectada necesita un backend Supabase autorizado. La demo funciona sin credenciales. En Linux, instala SQLite del sistema para las pruebas.
 
 ```sh
 git clone https://github.com/SkContreras/Ganaderov-Mobile.git
 cd Ganaderov-Mobile
 cp .env.example .env
 flutter pub get
-./tool/flutter_with_env.sh run
+./tool/flutter_with_env.sh run --flavor production
 ```
 
 Completa `.env` con la URL y clave **publicable** de tu proyecto de pruebas. No uses una clave `service_role` ni `secret`. Las políticas RLS y permisos de RPC deben proteger los datos en el servidor.
@@ -116,12 +128,13 @@ flutter test
 ./tool/flutter_with_env.sh build apk --release --flavor production
 ```
 
-El archivo se genera en `build/app/outputs/flutter-apk/app-production-release.apk`. Configura `android/key.properties` con un keystore autorizado antes de distribuirlo; sin él, la compilación release queda sin firmar. Conserva la misma clave para actualizar instalaciones existentes. No compartas contraseñas ni keystores.
+El archivo se genera en `build/app/outputs/flutter-apk/app-production-release.apk`. Configura `android/key.properties` con un keystore autorizado antes de distribuirlo. Sin él, la compilación release queda sin firmar. Conserva la misma clave para actualizar instalaciones existentes. No compartas contraseñas ni keystores.
 
-Las opciones `SYNC_UNIVERSAL_V1`, `SYNC_INCREMENTAL_V1`, `SYNC_BACKGROUND_V1`, `SYNC_JOURNEY_RPC_V1` y `SYNC_EVENT_RPC_V1` se fijan al compilar y están desactivadas por defecto. Activa únicamente las compatibles con un backend previamente validado. La variante `d4test` usa un backend desechable y no debe conectarse a producción.
+Las opciones `SYNC_UNIVERSAL_V1`, `SYNC_INCREMENTAL_V1`, `SYNC_BACKGROUND_V1`, `SYNC_JOURNEY_RPC_V1` y `SYNC_EVENT_RPC_V1` se fijan al compilar. Los valores predeterminados siguen la configuración RPC de la URL conocida de Ganaderov Web. En los demás proyectos están desactivados hasta habilitarlos expresamente. Verifica primero las migraciones, las políticas del servidor y los permisos. La variante `d4test` usa un backend desechable y se mantiene separada de la demo local.
 
 ## Documentación técnica
 
+- [Cobertura de la web, recorrido de la demo y pruebas de interoperabilidad](docs/paridad-web.md)
 - [Desarrollo y configuración de distribución](docs/development.md)
 - [Captura universal sin conexión](docs/universal-completion.md)
 - [Sincronización incremental](docs/incremental-sync-v1.md)

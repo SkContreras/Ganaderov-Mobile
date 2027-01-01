@@ -1,6 +1,6 @@
 # Referencia de desarrollo y detalles técnicos
 
-Aplicación móvil para la gestión ganadera, construida con Flutter.
+Aplicación móvil para la gestión ganadera, construida con Flutter. Para probar el proyecto sin credenciales consulta la [guía de la demo local](paridad-web.md).
 
 ## Arquitectura
 
@@ -61,7 +61,7 @@ pantalla inicial está implementada en `features/dashboard/presentation/`.
 
 ```sh
 flutter pub get
-./tool/flutter_with_env.sh run
+./tool/flutter_with_env.sh run --flavor production
 # O para compilar el APK de producción:
 ./tool/flutter_with_env.sh build apk --release --flavor production
 ```

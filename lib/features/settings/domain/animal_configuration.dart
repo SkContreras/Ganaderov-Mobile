@@ -279,3 +279,62 @@ void validateAnimalConfiguration(
     }
   }
 }
+
+const capturePresets = {
+  'quick': 'Rápida',
+  'complete': 'Completa',
+  'identification': 'Identificación',
+  'location': 'Ubicación',
+  'dates': 'Fechas y procedencia',
+};
+void configureCapture(
+  Map<String, dynamic> config,
+  String action,
+  Iterable<AnimalField> filtered,
+) {
+  const groups = {
+    'quick': ['tag', 'name', 'sex', 'breed', 'color', 'status'],
+    'identification': ['tag', 'name', 'sex', 'breed', 'color'],
+    'location': [
+      'tag',
+      'sex',
+      'status',
+      'lot',
+      'paddock',
+      'pen',
+      'responsible',
+    ],
+    'dates': [
+      'tag',
+      'sex',
+      'birthDate',
+      'entryDate',
+      'originType',
+      'originName',
+    ],
+  };
+  final preset = capturePresets.containsKey(action);
+  for (final field in preset ? configurationFields : filtered) {
+    final setting = config['fields'][field.id] as Map;
+    if (field.kind == 'automatic') continue;
+    final selected =
+        action == 'complete' || (groups[action]?.contains(field.id) ?? false);
+    if (action == 'enable' || selected) {
+      setting['enabled'] = true;
+      config['modules'][field.module] = true;
+      if (selected) setting['form'] = true;
+    }
+    if (preset) {
+      setting['formLevel'] = selected || setting['required'] == true
+          ? 'basic'
+          : 'advanced';
+    } else if (action == 'advanced' && setting['required'] != true) {
+      setting['formLevel'] = 'advanced';
+    } else if (action == 'basic' &&
+        setting['enabled'] == true &&
+        setting['form'] == true) {
+      setting['formLevel'] = 'basic';
+    }
+  }
+  config['layout']['preset'] = preset ? action : '';
+}

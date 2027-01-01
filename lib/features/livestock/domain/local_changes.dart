@@ -4,17 +4,39 @@ import '../../journeys/domain/journey.dart';
 import 'inventory.dart';
 
 String pendingLabel(String? state) => switch (state) {
-  'waiting' => 'Guardado; espera una operación anterior',
-  'blocked' => 'Dependencia bloqueada; revisa Sincronización',
-  'conflict' => 'Conflicto; revisa Sincronización',
-  'rejected' => 'Rechazado; revisa Sincronización',
-  'confirmed' => 'Confirmado; actualizando datos',
-  'pending' => 'Guardado en el dispositivo; pendiente de envío',
+  'waiting' => 'Guardado. Espera una operación anterior',
+  'blocked' => 'Dependencia bloqueada. Revisa Sincronización',
+  'conflict' => 'Conflicto. Revisa Sincronización',
+  'rejected' => 'Rechazado. Revisa Sincronización',
+  'confirmed' => 'Confirmado. Actualizando datos',
+  'pending' => 'Guardado en el dispositivo · Pendiente de envío',
   _ => '',
 };
 
 bool projectsLocally(String state) =>
     ['waiting', 'pending', 'confirmed'].contains(state);
+
+/// Projects only the inputs and linear estimate. The server owns evaluation.
+Map<String, dynamic> pendingForecast(String id, Map input, String createdAt) {
+  final base = DateTime.parse("${input['baselineDate']}T00:00:00Z");
+  final days = input['days'] as int;
+  return {
+    'id': id,
+    ...Map<String, dynamic>.from(input),
+    'createdAt': createdAt,
+    'status': 'pending',
+    'method': 'linear-gmd',
+    'source': 'manual-gmd',
+    'sourceWeightEventIds': <String>[],
+    'targetDate': base
+        .add(Duration(days: days))
+        .toIso8601String()
+        .substring(0, 10),
+    'predictedWeight':
+        (input['baselineWeight'] as num) +
+        (input['gainKgPerDay'] as num) * days,
+  };
+}
 
 InventorySnapshot projectInventoryChanges(
   InventorySnapshot snapshot,
@@ -23,6 +45,10 @@ InventorySnapshot projectInventoryChanges(
 }) {
   final records = (jsonDecode(jsonEncode(snapshot.records)) as List)
       .cast<Map<String, dynamic>>();
+  final byId = {
+    for (final row in records)
+      if (row['deleted_at'] == null) row['animal_id']: row,
+  };
   var config = Map<String, dynamic>.from(snapshot.config);
   final states = <String, String>{};
   for (final entry in changes) {
@@ -48,9 +74,7 @@ InventorySnapshot projectInventoryChanges(
       continue;
     }
     final animalId = action.startsWith('animal.') ? id : c['animalId'];
-    var row = records
-        .where((r) => r['animal_id'] == animalId && r['deleted_at'] == null)
-        .firstOrNull;
+    var row = byId[animalId];
     if (action == 'animal.create' && row == null) {
       row = {
         'animal_id': id,
@@ -69,11 +93,21 @@ InventorySnapshot projectInventoryChanges(
         },
       };
       records.add(row);
+      byId[id] = row;
     } else if (row != null) {
       final payload = row['payload'] as Map;
       if (action.startsWith('animal.')) {
         final animal = payload['animal'] as Map;
         if (action == 'animal.update') animal.addAll(c['fields'] as Map);
+        if (action == 'animal.target.update') {
+          if (c['minimum'] == null) {
+            animal.remove('targetWeightMin');
+            animal.remove('targetWeightMax');
+          } else {
+            animal['targetWeightMin'] = c['minimum'];
+            animal['targetWeightMax'] = c['maximum'];
+          }
+        }
         if (action == 'animal.archive' || action == 'animal.restore') {
           animal.addAll(c);
           if (action == 'animal.restore') {
@@ -81,8 +115,16 @@ InventorySnapshot projectInventoryChanges(
             animal.remove('exitNotes');
           }
         }
+      } else if (action.startsWith('forecast.')) {
+        final entries = (payload['forecasts'] ??= <dynamic>[]) as List;
+        if (action == 'forecast.delete') {
+          entries.removeWhere((f) => f is Map && f['id'] == id);
+        } else if (action == 'forecast.create' &&
+            !entries.whereType<Map>().any((f) => f['id'] == id)) {
+          entries.add(pendingForecast(id, c, op['capturedAt'] as String));
+        }
       } else if (action.startsWith('event.')) {
-        final events = (payload['events'] as List);
+        final events = (payload['events'] ??= <dynamic>[]) as List;
         final event = events
             .whereType<Map>()
             .where((e) => e['id'] == id)
@@ -149,6 +191,8 @@ List<Journey> projectJourneyChanges(
   InventorySnapshot snapshot,
   List<Map<String, dynamic>> changes,
 ) {
+  late final byId = {for (final a in snapshot.animals) a.id: a};
+  final history = {for (final j in confirmed) j.id: j};
   final rows = {
     for (final j in confirmed)
       j.id: Map<String, dynamic>.from(jsonDecode(jsonEncode(j.payload)) as Map),
@@ -170,16 +214,14 @@ List<Journey> projectJourneyChanges(
     List<Map<String, dynamic>> roster(List ids) => [
       for (final id in ids)
         Journey.rosterEntry(
-          snapshot.animals.firstWhere(
-            (a) => a.id == id,
-            orElse: () => InventoryAnimal(
-              id: id as String,
-              fields: const {},
-              active: true,
-              statusLabel: '',
-              events: const [],
-            ),
-          ),
+          byId[id] ??
+              InventoryAnimal(
+                id: id as String,
+                fields: const {},
+                active: true,
+                statusLabel: '',
+                events: const [],
+              ),
         ),
     ];
     if (action == 'journey.create') {
@@ -200,8 +242,9 @@ List<Journey> projectJourneyChanges(
     if (row == null) continue;
     final animals = row['roster'] as List;
     if (action == 'journey.add_animals') {
+      final present = animals.map((a) => (a as Map)['id']).toSet();
       for (final animal in roster(c['animalIds'] as List)) {
-        if (!animals.any((a) => (a as Map)['id'] == animal['id'])) {
+        if (present.add(animal['id'])) {
           animals.add(animal);
         }
       }
@@ -227,9 +270,9 @@ List<Journey> projectJourneyChanges(
     for (final row in rows.entries)
       Journey(
         row.key,
-        confirmed.where((j) => j.id == row.key).firstOrNull?.version ?? '',
+        history[row.key]?.version ?? '',
         row.value,
-        revision: confirmed.where((j) => j.id == row.key).firstOrNull?.revision,
+        revision: history[row.key]?.revision,
         syncState: states[row.key],
       ),
   ];

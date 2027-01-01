@@ -138,6 +138,18 @@ class AnimalFormConfig {
   bool basic(AnimalField f) => _setting(f.id).containsKey('formLevel')
       ? _setting(f.id)['formLevel'] == 'basic'
       : ['tag', 'name', 'sex', 'breed'].contains(f.id);
+  bool tableVisible(AnimalField f) {
+    final setting = _setting(f.id);
+    if (f.module != 'identification' &&
+        (_modules[f.module] == false ||
+            (version < 4 && !_modules.containsKey(f.module)))) {
+      return false;
+    }
+    if (!_fields.containsKey(f.id) && f.introduced > version) return false;
+    if (setting['enabled'] == false && f.id != 'status') return false;
+    return setting['table'] != false;
+  }
+
   bool detailVisible(AnimalField f, {bool summary = false}) {
     if (f.module != 'identification' &&
         (_modules[f.module] == false ||
